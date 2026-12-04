@@ -11,6 +11,7 @@ on:
 jobs:
   validate:
     name: Validate config files against schema
+    if: github.event.repository.is_template != true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

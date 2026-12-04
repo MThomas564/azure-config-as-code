@@ -257,7 +257,9 @@
   and converts each config file, uploads the generated `*.kv.json` files as the
   `flattened-configs` workflow artifact, and creates a GitHub release containing
   `flattened-configs.zip`. Release tags use the format
-  `config-<run number>-<run attempt>`.
+  `config-<run number>-<run attempt>`. Both workflows skip their jobs while this
+  repository is marked as a GitHub template, and run in repositories created
+  from the template.
   
   ## Customisation
   
