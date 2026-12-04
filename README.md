@@ -250,6 +250,14 @@
     - Dry run import to Azure App Configuration
     - (Optional) Manual approval
     - Publish to Azure App Configuration
+
+  ## GitHub Actions Release
+
+  The `.github/workflows/cd.yml` workflow runs on pushes to `main`. It validates
+  and converts each config file, uploads the generated `*.kv.json` files as the
+  `flattened-configs` workflow artifact, and creates a GitHub release containing
+  `flattened-configs.zip`. Release tags use the format
+  `config-<run number>-<run attempt>`.
   
   ## Customisation
   

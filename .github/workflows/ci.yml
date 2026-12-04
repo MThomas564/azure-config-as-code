@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - config/*.json
+      - schema/*.schema.json
+
+jobs:
+  validate:
+    name: Validate config files against schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate config files against schema
+        shell: pwsh
+        run: |
+          $jsonFiles = Get-ChildItem .\config\*.json | Select-Object -ExpandProperty FullName
+
+          foreach ($filePath in $jsonFiles) {
+            Write-Host "Validating $filePath"
+            $isValid = Get-Content $filePath -Raw | Test-Json -SchemaFile .\schema\config.schema.json
+            if (-not $isValid) {
+              throw "Validation failed for $filePath"
+            }
+          }
