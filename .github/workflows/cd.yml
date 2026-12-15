@@ -61,9 +61,13 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_HOST: ${{ github.server_url }}
           RELEASE_TAG: config-${{ github.run_number }}-${{ github.run_attempt }}
         run: |
+          $env:GH_HOST = ([uri]$env:GH_HOST).Host
+
           gh release create "$env:RELEASE_TAG" release-assets/flattened-configs.zip `
-            --target "$env:GITHUB_SHA" `
-            --title "Configuration $env:RELEASE_TAG" `
-            --generate-notes
+          --repo "$env:GITHUB_REPOSITORY" `
+          --target "$env:GITHUB_SHA" `
+          --title "Configuration $env:RELEASE_TAG" `
+          --generate-notes
