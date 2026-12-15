@@ -7,6 +7,11 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
+
+concurrency:
+  group: configuration-release
+  cancel-in-progress: false
 
 jobs:
   prepare-and-release:
@@ -15,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Validate config files against schema
         shell: pwsh
@@ -57,17 +64,107 @@ jobs:
           New-Item -ItemType Directory -Path release-assets -Force | Out-Null
           Compress-Archive -Path config/*.kv.json -DestinationPath release-assets/flattened-configs.zip -Force
 
+      - name: Calculate release version
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_HOST: ${{ github.server_url }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GH_HOST = ([uri]$env:GH_HOST).Host
+      
+          # Find the PR associated with this commit
+          $prs = @(
+            gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/pulls" |
+              ConvertFrom-Json
+          )
+      
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to retrieve associated pull requests."
+          }
+      
+          # Default to patch
+          $increment = "patch"
+      
+          $pr = @($prs | Where-Object {
+            $_.merged_at -and $_.base.ref -eq "main"
+          } | Select-Object -First 1)
+      
+          if ($pr.Count -gt 0) {
+            $labels = @($pr[0].labels | ForEach-Object { $_.name })
+      
+            if ($labels -contains "major") {
+              $increment = "major"
+            }
+            elseif ($labels -contains "minor") {
+              $increment = "minor"
+            }
+          }
+      
+          Write-Host "Version increment: $increment"
+      
+          # Retrieve existing tags
+          git fetch --force --tags
+      
+          $versions = @(
+            git tag --list |
+              Where-Object { $_ -match '^v(\d+)\.(\d+)\.(\d+)$' } |
+              ForEach-Object {
+                [PSCustomObject]@{
+                  Tag = $_
+                  Version = [version]($_ -replace '^v', '')
+                }
+              } |
+              Sort-Object Version -Descending
+          )
+      
+          if ($versions.Count -eq 0) {
+            $newVersion = "1.0.0"
+          }
+          else {
+            $latest = $versions[0].Version
+      
+            $major = $latest.Major
+            $minor = $latest.Minor
+            $patch = $latest.Build
+      
+            switch ($increment) {
+              "major" {
+                $major++
+                $minor = 0
+                $patch = 0
+              }
+              "minor" {
+                $minor++
+                $patch = 0
+              }
+              default {
+                $patch++
+              }
+            }
+      
+            $newVersion = "$major.$minor.$patch"
+          }
+      
+          $tag = "v$newVersion"
+      
+          Write-Host "New release version: $tag"
+      
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$newVersion" >> $env:GITHUB_OUTPUT
+
       - name: Create GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_HOST: ${{ github.server_url }}
-          RELEASE_TAG: config-${{ github.run_number }}-${{ github.run_attempt }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           $env:GH_HOST = ([uri]$env:GH_HOST).Host
-
+      
           gh release create "$env:RELEASE_TAG" release-assets/flattened-configs.zip `
-          --repo "$env:GITHUB_REPOSITORY" `
-          --target "$env:GITHUB_SHA" `
-          --title "Configuration $env:RELEASE_TAG" `
-          --generate-notes
+            --repo "$env:GITHUB_REPOSITORY" `
+            --target "$env:GITHUB_SHA" `
+            --title "Configuration $env:RELEASE_TAG" `
+            --generate-notes
